@@ -17,10 +17,12 @@ else:
 while cap.isOpened():
     ret, frame = cap.read()
 
-    gray = cv.cvtColor(frame, cv.COLOR_BAYER_BG2GRAY)
+    gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
 
     faces = face_cascade.detectMultiScale(gray, 1.1, 4)
-    cercle = cv.ellipse(frame, (x + int(w * 0.5), y + int(h * 0.5)), (int(w * 0.5), int(h * 0.5)), 0, 0, 360, (255, 0, 255), 4)
+    print(len(faces))
+    for (x, y, w, h) in faces:
+        cv.ellipse(frame, (x + int(w * 0.5), y + int(h * 0.5)), (int(w * 0.5), int(h * 0.5)), 0, 0, 360, (255, 0, 255), 4)
  
     if ret:
         # Affichage de la frame
