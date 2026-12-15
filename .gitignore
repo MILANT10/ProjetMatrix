@@ -1,0 +1,12 @@
+# Environnement virtuel
+.venv/
+venv/
+env/
+
+# Fichiers compilés / cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Notebooks Jupyter (si vous utilisez Matplotlib dedans)
+.ipynb_checkpoints/
