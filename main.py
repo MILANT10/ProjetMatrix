@@ -14,6 +14,7 @@ def height_bit(frame, pixel_size):
 
     return pixelated
 
+# Création d'une fenêtre nommée Matrix avec une taille moyenne
 cv.namedWindow("Matrix", cv.WINDOW_NORMAL)
 cv.resizeWindow("Matrix", 1200, 800)
 
@@ -26,6 +27,7 @@ if not cap.isOpened():
 else:
     print("Webcam accessed successfully!")
 
+# Alpha et image des lunettes
 neo_sunglass_alpha = cv.imread("./img/neo_sunglasses_fond.jpg").astype(np.float32) / 255.0
 sunglass = cv.imread("./img/neo_sunglasses_only.png").astype(np.float32)
  
@@ -36,12 +38,15 @@ while cap.isOpened():
     # Passage de la frame en niveau de gris
     gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
 
+    # Détection des visages
     faces = face_cascade.detectMultiScale(gray, 1.1, 4)
     for (x, y, w, h) in faces:
         # cv.ellipse(frame, (x + int(w * 0.5), y + int(h * 0.5)), (int(w * 0.5), int(h * 0.5)), 0, 0, 360, (255, 0, 255), 4)
-        roi_gray = gray[y:y + h, x:x + w]
-        roi_color = frame[y:y + h, x:x + w]
 
+        # Déclaration d'une ROI en niveau de gris et en couleur pour ajouter les lunettes
+        roi_gray = gray[y:y + h, x:x + w]
+
+        # Détection des yeux
         eyes = eye_cascade.detectMultiScale(roi_gray, 1.1, 4)
         if len(eyes) > 0:
             # Zone des yeux : ~80% de la largeur du visage, placée au premier tiers supérieur
@@ -50,12 +55,15 @@ while cap.isOpened():
             gw = int(w * 0.8)
             gh = int(h * 0.3)
 
+            # Resize des lunette et de l'alpha
             sunglass_resized = cv.resize(sunglass, (gw, gh))
             alpha_resized = cv.resize(neo_sunglass_alpha, (gw, gh))
         
             roi_color = frame[gy:gy + gh, gx:gx + gw].astype(np.float32)
             premier_plan_masque = cv.multiply(alpha_resized, sunglass_resized)
             fond_masque = cv.multiply(1.0 - alpha_resized, roi_color)
+
+            # Ajout du masque
             frame[gy:gy + gh, gx:gx + gw] = cv.add(premier_plan_masque, fond_masque).astype(np.uint8)
         
     if ret:
