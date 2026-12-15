@@ -25,6 +25,9 @@ if not cap.isOpened():
     print("Error: Could not access the webcam.")
 else:
     print("Webcam accessed successfully!")
+
+neo_sunglass_alpha = cv.imread("./img/neo_sunglasses_fond.jpg").astype(np.float32) / 255.0
+sunglass = cv.imread("./img/neo_sunglasses_only.png").astype(np.float32)
  
 # Lecture des frames 
 while cap.isOpened():
@@ -48,7 +51,7 @@ while cap.isOpened():
             gh = int(h * 0.3)
 
             sunglass_resized = cv.resize(sunglass, (gw, gh))
-            alpha_resized = cv.resize(sunglass_alpha, (gw, gh))
+            alpha_resized = cv.resize(neo_sunglass_alpha, (gw, gh))
         
             roi_color = frame[gy:gy + gh, gx:gx + gw].astype(np.float32)
             premier_plan_masque = cv.multiply(alpha_resized, sunglass_resized)
