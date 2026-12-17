@@ -212,14 +212,14 @@ while cap.isOpened():
     if ui_state["hat"] or ui_state["sunglass"]:
         display_images(frame)
 
-    # Filtre 8 bits
-    if ui_state["bits"]:
-        frame = height_bit(frame, pixel_size=12)
 
     # Filtre matrix
     if ui_state["matrix"]:
         frame = matrix_rain(frame)
-        pass
+    
+    # Filtre 8 bits
+    if ui_state["bits"]:
+        frame = height_bit(frame, pixel_size=12)
 
     # Affichage de l'interface
     draw_ui(frame)
