@@ -1,45 +1,56 @@
-from matplotlib import pyplot as plt
 import numpy as np
 import cv2 as cv
 
+# Chargement des classifieurs Haar
 face_cascade = cv.CascadeClassifier('./haarcascade_frontalface_alt.xml')
 eye_cascade = cv.CascadeClassifier("./haarcascade_eye_tree_eyeglasses.xml")
 
+# Couleurs (format BGR dans OpenCV)
+WHITE = (255, 255, 255)
+GREEN = (0, 255, 0)
+BLACK = (0, 0, 0)
 
-def height_bit(frame, pixel_size):
-    h,w = frame.shape[:2]
+# Dimensions de la fenêtre
+WINDOW_WIDTH = 1200
+WINDOW_HEIGHT = 800
 
-    temp = cv.resize(frame, (w // pixel_size, h//pixel_size), interpolation=cv.INTER_LINEAR)
-    pixelated = cv.resize(temp, (w,h), interpolation=cv.INTER_NEAREST)
+# Dictionnaire centralisant l'état des filtres et les zones cliquables
+ui_state = {
+    "sunglass": False,
+    "hat": False,
+    "matrix": False,
+    "bits": False,
+    "buttons": {}  # SCoordoonées de chaque bouton
+}
 
-    return pixelated
+# Liste des boutons
+MENU_ITEMS = [
+    ("sunglass", "Lunette"),
+    ("hat", "Chapeau"),
+    ("matrix", "Matrix"),
+    ("bits", "8-Bits")
+]
 
-cv.namedWindow("Matrix", cv.WINDOW_NORMAL)
-cv.resizeWindow("Matrix", 1200, 800)
+# Image des lunettes (normal et alpha)
+neo_sunglass_alpha = cv.imread("./img/neo_sunglasses_fond.jpg").astype(np.float32) / 255.0
+sunglass = cv.imread("./img/neo_sunglasses_only.png").astype(np.float32)
 
-# Lecture de la webcam
-cap = cv.VideoCapture(0)
- 
-# Vérification que la webcam est ouverte
-if not cap.isOpened():
-    print("Error: Could not access the webcam.")
-else:
-    print("Webcam accessed successfully!")
- 
-# Lecture des frames 
-while cap.isOpened():
-    ret, frame = cap.read()
+def height_bit(frame, pixel_size=10):
+    # Passe l'image en effet pixelisé (8-bits).
+    h, w = frame.shape[:2]
+    temp = cv.resize(frame, (w // pixel_size, h // pixel_size), interpolation=cv.INTER_LINEAR)
+    return cv.resize(temp, (w, h), interpolation=cv.INTER_NEAREST)
 
-    # Passage de la frame en niveau de gris
+
+def display_sunglass(frame):
+    # Détecte les visages/yeux et superpose les lunettes de Néo
     gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
-
     faces = face_cascade.detectMultiScale(gray, 1.1, 4)
-    for (x, y, w, h) in faces:
-        # cv.ellipse(frame, (x + int(w * 0.5), y + int(h * 0.5)), (int(w * 0.5), int(h * 0.5)), 0, 0, 360, (255, 0, 255), 4)
-        roi_gray = gray[y:y + h, x:x + w]
-        roi_color = frame[y:y + h, x:x + w]
 
+    for (x, y, w, h) in faces:
+        roi_gray = gray[y:y + h, x:x + w]
         eyes = eye_cascade.detectMultiScale(roi_gray, 1.1, 4)
+
         if len(eyes) > 0:
             # Zone des yeux : ~80% de la largeur du visage, placée au premier tiers supérieur
             gx = x + int(w * 0.1)
@@ -47,22 +58,123 @@ while cap.isOpened():
             gw = int(w * 0.8)
             gh = int(h * 0.3)
 
-            sunglass_resized = cv.resize(sunglass, (gw, gh))
-            alpha_resized = cv.resize(sunglass_alpha, (gw, gh))
-        
-            roi_color = frame[gy:gy + gh, gx:gx + gw].astype(np.float32)
-            premier_plan_masque = cv.multiply(alpha_resized, sunglass_resized)
-            fond_masque = cv.multiply(1.0 - alpha_resized, roi_color)
-            frame[gy:gy + gh, gx:gx + gw] = cv.add(premier_plan_masque, fond_masque).astype(np.uint8)
-        
-    if ret:
-        # Affichage de la frame
-        cv.imshow("Matrix", frame)
-        if cv.waitKey(1) == ord('q'):
-            break 
-    else:
+            # Sécurité pour éviter de sortir des bords de l'image
+            if gy + gh <= frame.shape[0] and gx + gw <= frame.shape[1]:
+                sunglass_resized = cv.resize(sunglass, (gw, gh))
+                alpha_resized = cv.resize(neo_sunglass_alpha, (gw, gh))
+
+                roi_color = frame[gy:gy + gh, gx:gx + gw].astype(np.float32)
+                premier_plan_masque = cv.multiply(alpha_resized, sunglass_resized)
+                fond_masque = cv.multiply(1.0 - alpha_resized, roi_color)
+
+                frame[gy:gy + gh, gx:gx + gw] = cv.add(premier_plan_masque, fond_masque).astype(np.uint8)
+
+
+def draw_ui(frame):
+    # Paramètre global de l'interface
+    texte_menu = "Menu : "
+    font = cv.FONT_HERSHEY_SIMPLEX
+    scale_menu = 0.9
+    scale_btn = 0.55
+    thickness = 2
+
+    # Mesure du titre "Menu : "
+    (menu_w, menu_h), _ = cv.getTextSize(texte_menu, font, scale_menu, thickness)
+
+    current_x = 15
+    baseline_y = frame.shape[0] - 20
+    centre_y = baseline_y - (menu_h // 2)
+
+    # Affichage du titre du menu
+    cv.putText(frame, texte_menu, (current_x, baseline_y), font, scale_menu, WHITE, thickness)
+    current_x += menu_w + 10
+
+    # Paramètres des boutons
+    btn_h = 32
+    padding_x = 15
+    margin_between_btns = 12
+
+    # Dessin automatique de chaque bouton sur la même ligne
+    for key, label in MENU_ITEMS:
+        (lbl_w, lbl_h), _ = cv.getTextSize(label, font, scale_btn, thickness)
+        btn_w = lbl_w + (padding_x * 2)
+
+        btn_x1 = current_x
+        btn_y1 = centre_y - (btn_h // 2)
+        btn_x2 = btn_x1 + btn_w
+        btn_y2 = btn_y1 + btn_h
+
+        # Sauvegarde de la hitbox du bouton pour le clic souris
+        ui_state["buttons"][key] = (btn_x1, btn_y1, btn_x2, btn_y2)
+
+        # Couleur verte si actif, blanche sinon
+        color = GREEN if ui_state[key] else WHITE
+        cv.rectangle(frame, (btn_x1, btn_y1), (btn_x2, btn_y2), color, -1)
+
+        # Centrage du texte à l'intérieur du bouton
+        txt_x = btn_x1 + padding_x
+        txt_y = btn_y1 + (btn_h + lbl_h) // 2
+        cv.putText(frame, label, (txt_x, txt_y), font, scale_btn, BLACK, thickness)
+
+        # Décalage de X pour le bouton suivant
+        current_x = btn_x2 + margin_between_btns
+
+
+def mouse_click(event, x, y, flags, param):
+    # Gère les clics gauche sur les boutons enregistrés dans ui_state.
+    if event == cv.EVENT_LBUTTONDOWN:
+        for key, (x1, y1, x2, y2) in param["buttons"].items():
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                param[key] = not param[key]
+
+
+# Initialisation de la fenêtre et liaison de la souris 
+cv.namedWindow("Matrix", cv.WINDOW_NORMAL)
+cv.resizeWindow("Matrix", WINDOW_WIDTH, WINDOW_HEIGHT)
+cv.setMouseCallback("Matrix", mouse_click, ui_state)
+
+# Ouverture de la webcam
+cap = cv.VideoCapture(0)
+if not cap.isOpened():
+    print("Error: Could not access the webcam.")
+    exit()
+
+# Boucle principale
+while cap.isOpened():
+    ret, frame = cap.read()
+    if not ret:
         print("Error: Could not capture a frame.")
- 
-# Libération mémoire et suppression des fenêtres
+        break
+
+    # Ajout des lunettes
+    if ui_state["sunglass"]:
+        display_sunglass(frame)
+
+    # Ajout du chapeau
+    if ui_state["hat"]:
+        # TODO :ajouter les lunettes ici
+        pass
+
+    # Filtre 8 bits
+    if ui_state["bits"]:
+        frame = height_bit(frame, pixel_size=12)
+
+    # Filtre matrix
+    if ui_state["matrix"]:
+        # TODO : ajouter le filtre ici
+        pass
+
+    # Affichage de l'interface
+    draw_ui(frame)
+
+    # Affichage de la frame
+    cv.imshow("Matrix", frame)
+
+    # Quitter avec 'q' ou 'Echap'
+    key = cv.waitKey(1) & 0xFF
+    if key == ord('q') or key == 27:
+        break
+
+# Nettoyage
 cap.release()
 cv.destroyAllWindows()
