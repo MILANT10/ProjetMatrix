@@ -41,16 +41,15 @@ sunglass = cv.imread("./img/neo_sunglasses_only.png").astype(np.float32)
 choixpo_alpha = cv.imread("./img/choixpo_fond.jpg").astype(np.float32) / 255.0
 choixpo = cv.imread("./img/choixpo_only.png").astype(np.float32)
 
-def height_bit(frame, pixel_size=10):
+# Permet de créer l'image en 8 bits
+def height_bit(frame, pixel_size=8):
     # Passe l'image en effet pixelisé (8-bits).
     h, w = frame.shape[:2]
     temp = cv.resize(frame, (w // pixel_size, h // pixel_size), interpolation=cv.INTER_LINEAR)
-    return cv.resize(temp, (w, h), interpolation=cv.INTER_NEAREST)
+    return cv.resize(temp, (w, h), interpolation=cv.INTER_NEAREST)  
 
-def display_choixpo(frame):
-    gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
-    faces = face_cascade.detectMultiScale(gray, 1.1, 4)
-
+# Permet d'afficher le chapeau
+def display_chapeau(faces):
     for (x, y, w, h) in faces:
         gw = int(w * 1.2)
         ratio = choixpo.shape[0] / choixpo.shape[1]
@@ -99,11 +98,8 @@ def matrix_rain(frame,size=0.5):
 
     return frame
 
-def display_sunglass(frame):
-    # Détecte les visages/yeux et superpose les lunettes de Néo
-    gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
-    faces = face_cascade.detectMultiScale(gray, 1.1, 4)
-
+# Permet d'afficher les lunettes
+def display_sunglass(faces, gray):
     for (x, y, w, h) in faces:
         roi_gray = gray[y:y + h, x:x + w]
         eyes = eye_cascade.detectMultiScale(roi_gray, 1.1, 4)
@@ -126,6 +122,15 @@ def display_sunglass(frame):
 
                 frame[gy:gy + gh, gx:gx + gw] = cv.add(premier_plan_masque, fond_masque).astype(np.uint8)
 
+def display_images(frame):
+    gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
+    faces = face_cascade.detectMultiScale(gray, 1.1, 4)
+
+    if ui_state["hat"]:
+        display_chapeau(faces)
+    
+    if ui_state["sunglass"]:
+        display_sunglass(faces, gray)
 
 def draw_ui(frame):
     # Paramètre global de l'interface
@@ -203,14 +208,9 @@ while cap.isOpened():
         print("Error: Could not capture a frame.")
         break
 
-    # Ajout des lunettes
-    if ui_state["sunglass"]:
-        display_sunglass(frame)
-
-    # Ajout du chapeau
-    if ui_state["hat"]:
-        display_choixpo(frame)
-        pass
+    # Incrustation des lunettes ou du chapeau
+    if ui_state["hat"] or ui_state["sunglass"]:
+        display_images(frame)
 
     # Filtre 8 bits
     if ui_state["bits"]:
