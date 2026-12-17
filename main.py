@@ -1,5 +1,7 @@
 import numpy as np
 import cv2 as cv
+import string
+import random
 
 # Chargement des classifieurs Haar
 face_cascade = cv.CascadeClassifier('./haarcascade_frontalface_alt.xml')
@@ -41,6 +43,36 @@ def height_bit(frame, pixel_size=10):
     temp = cv.resize(frame, (w // pixel_size, h // pixel_size), interpolation=cv.INTER_LINEAR)
     return cv.resize(temp, (w, h), interpolation=cv.INTER_NEAREST)
 
+
+class Lettre:
+    def __init__(self, car, pos, speed, size ,color=(0, 255, 65)):
+        self.car = car
+        self.x = pos[0]
+        self.y = pos[1]
+        self.speed = random.randint(2, speed)
+        self.color = color
+        self.size = size
+
+    def update(self):
+        self.y += self.speed
+        if self.y >= WINDOW_HEIGHT: 
+            self.y = 0
+
+lettre_list = []
+# lettre_list.append(Lettre("l", (30,30), 5))
+
+nb_lettre = 200
+for i in range(nb_lettre):
+    lettre_list.append(Lettre(random.choice(string.ascii_letters), (random.randint(0, WINDOW_WIDTH), random.randint(0, WINDOW_HEIGHT)), 6, random.uniform(0.2, 1.2))) # https://stackoverflow.com/questions/2823316/generate-a-random-letter-in-python
+
+def matrix_rain(frame,size=0.5):
+
+    for l in lettre_list:
+        l.update()
+        coordinate = (l.x, l.y)
+        frame = cv.putText(frame, l.car, coordinate, cv.FONT_HERSHEY_SIMPLEX, size, l.color, 2)
+
+    return frame
 
 def display_sunglass(frame):
     # Détecte les visages/yeux et superpose les lunettes de Néo
@@ -161,7 +193,7 @@ while cap.isOpened():
 
     # Filtre matrix
     if ui_state["matrix"]:
-        # TODO : ajouter le filtre ici
+        frame = matrix_rain(frame)
         pass
 
     # Affichage de l'interface
