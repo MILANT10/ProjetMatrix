@@ -111,7 +111,7 @@ class Lettre:
 lettre_list = [] 
 
 # Nombre de lettre à afficher et ajout à la liste de lettres
-nb_lettre = 1000
+nb_lettre = 500
 for i in range(nb_lettre):
     lettre_list.append(
         Lettre(
@@ -126,7 +126,7 @@ for i in range(nb_lettre):
 def lettre_main(l, size, hand, thickness=2):
     (w, h), baseline = cv.getTextSize(l.car, cv.FONT_HERSHEY_SIMPLEX, size, thickness)
 
-    # vv- ici j'ai utilisé l'ia Claude vesion gratuite pour le calcul de l'intersect (le mien ne marchait pas ?)
+    # vv- ici j'ai utilisé l'ia (Claude vesion gratuite) pour corriger mon calcul de l'intersect le mien ne marchait pas
 
     # rectangle de la lettre
     lx1, ly1 = l.x, l.y - h
