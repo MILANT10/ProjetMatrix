@@ -136,7 +136,7 @@ def lettre_main(l, size, hand, thickness=2):
     hx1, hy1 = hand[0], hand[1]
     hx2, hy2 = hand[0] + hand[2], hand[1] + hand[3]
 
-    # chevauchement : vrai si les rectangles se recouvrent sur les deux axes
+    # vrai si les rectangles se recouvrent sur les deux axes
     return hx1 < lx2 and hx2 > lx1 and hy1 < ly2 and hy2 > ly1
 
 # Affiche la pluie de matrix
@@ -145,10 +145,12 @@ def matrix_rain(frame,size=0.5):
     gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
     hands = hand_cascade.detectMultiScale(gray, 1.1, 4)
 
+    # Pour chaque lettres on update les lettres dans liste lettre
     for l in lettre_list:
 
         if len(hands) > 0:
 
+            # On change la couleur des lettres si elles passent dans l'une des deux mains (part du principe qu'il y en aura 2 max)
             for hand in hands[:2]:
                 if lettre_main(l, size, hand):
                     l.color = (0,50,255)
