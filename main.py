@@ -9,7 +9,7 @@ import random
 # Chargement des classifieurs Haar
 face_cascade = cv.CascadeClassifier('./haarcascade_frontalface_alt.xml')
 eye_cascade = cv.CascadeClassifier("./haarcascade_eye_tree_eyeglasses.xml")
-
+hand_cascade = cv.CascadeClassifier
 # Initialisation de MediaPipe Hands (nouvelle API Tasks)
 base_options = python.BaseOptions(model_asset_path='hand_landmarker.task')
 options = vision.HandLandmarkerOptions(
@@ -90,10 +90,10 @@ def display_chapeau(faces):
 
             frame[gy:gy + gh, gx:gx + gw] = cv.add(premier_plan_masque, fond_masque).astype(np.uint8)
 
-# Class des lettres
+# Classe Lettre permet de créer des lettres avec une position, couleur, taille, vitesse, et le caractère utilisé
 class Lettre:
-    def __init__(self, car, pos, speed, size, color=(0, 255, 65)):
-        self.car = car
+    def __init__(self, car, pos, speed, size ,color=(0, 255, 65)):
+        self.car = car # Pas forcémment besoin étant donnée que la méthod update change la valeur par défaut assez vite
         self.x = pos[0]
         self.y = pos[1]
         self.speed = random.randint(2, speed)
@@ -102,11 +102,15 @@ class Lettre:
 
     def update(self):
         self.y += self.speed
-        if self.y >= WINDOW_HEIGHT:
+        self.car = random.choice(string.ascii_letters)
+        if self.y >= WINDOW_HEIGHT: 
             self.y = 0
+            self.color = (0, 255, 65)
 
+# Liste des lettres à afficher
+lettre_list = [] 
 
-lettre_list = []
+# Nombre de lettre à afficher et ajout à la liste de lettres
 nb_lettre = 200
 for i in range(nb_lettre):
     lettre_list.append(
@@ -118,10 +122,42 @@ for i in range(nb_lettre):
         )
     )
 
+# Détecte la collision, (après des essais, getTextSize fait le x, y en bas à gauche et non pas en haut à gauche...)
+def lettre_main(l, size, hand, thickness=2):
+    (w, h), baseline = cv.getTextSize(l.car, cv.FONT_HERSHEY_SIMPLEX, size, thickness)
 
-# Fonction permettant de simuler l'effet Matrix des lettres qui tombent
-def matrix_rain(frame, size=0.5):
+
+
+    # rectangle de la lettre
+    lx1, ly1 = l.x, l.y - h
+    lx2, ly2 = l.x + w, l.y + baseline
+
+    # rectangle de la main
+    hx1, hy1 = hand[0], hand[1]
+    hx2, hy2 = hand[0] + hand[2], hand[1] + hand[3]
+
+    # chevauchement : vrai si les rectangles se recouvrent sur les deux axes
+    return hx1 < lx2 and hx2 > lx1 and hy1 < ly2 and hy2 > ly1
+
+# Affiche la pluie de matrix
+def matrix_rain(frame,size=0.5):
+
+    gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
+    hands = hand_cascade.detectMultiScale(gray, 1.1, 4)
+
+    print("HANDSSS : ", hands)
+
+
     for l in lettre_list:
+
+        if len(hands) > 0:
+
+            print("LENNN : ", len(hands))
+
+            if lettre_main(l, size, hands[0]):
+                l.color = (0,50,255)
+                print("HOORRRRAYYAA")
+
         l.update()
         coordinate = (l.x, l.y)
         frame = cv.putText(frame, l.car, coordinate, cv.FONT_HERSHEY_SIMPLEX, size, l.color, 2)
