@@ -9,7 +9,7 @@ import random
 # Chargement des classifieurs Haar
 face_cascade = cv.CascadeClassifier('./haarcascade_frontalface_alt.xml')
 eye_cascade = cv.CascadeClassifier("./haarcascade_eye_tree_eyeglasses.xml")
-hand_cascade = cv.CascadeClassifier
+hand_cascade = cv.CascadeClassifier("./haarcascade_hand.xml")
 # Initialisation de MediaPipe Hands (nouvelle API Tasks)
 base_options = python.BaseOptions(model_asset_path='hand_landmarker.task')
 options = vision.HandLandmarkerOptions(
