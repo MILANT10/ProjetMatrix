@@ -9,7 +9,7 @@ import random
 # Chargement des classifieurs Haar
 face_cascade = cv.CascadeClassifier('./haarcascade_frontalface_alt.xml')
 eye_cascade = cv.CascadeClassifier("./haarcascade_eye_tree_eyeglasses.xml")
-hand_cascade = cv.CascadeClassifier("./haarcascade_hand.xml")
+hand_cascade = cv.CascadeClassifier("./haarcascade_hand.xml") # xml vient d'ici : https://github.com/Aravindlivewire/Opencv/blob/master/haarcascade/palm.xml
 # Initialisation de MediaPipe Hands (nouvelle API Tasks)
 base_options = python.BaseOptions(model_asset_path='hand_landmarker.task')
 options = vision.HandLandmarkerOptions(
@@ -98,7 +98,7 @@ class Lettre:
         self.y = pos[1]
         self.speed = random.randint(2, speed)
         self.color = color
-        self.size = size
+        self.size = size * self.speed
 
     def update(self):
         self.y += self.speed
@@ -111,7 +111,7 @@ class Lettre:
 lettre_list = [] 
 
 # Nombre de lettre à afficher et ajout à la liste de lettres
-nb_lettre = 200
+nb_lettre = 1000
 for i in range(nb_lettre):
     lettre_list.append(
         Lettre(
@@ -126,7 +126,7 @@ for i in range(nb_lettre):
 def lettre_main(l, size, hand, thickness=2):
     (w, h), baseline = cv.getTextSize(l.car, cv.FONT_HERSHEY_SIMPLEX, size, thickness)
 
-
+    # vv- ici j'ai utilisé l'ia Claude vesion gratuite pour le calcul de l'intersect (le mien ne marchait pas ?)
 
     # rectangle de la lettre
     lx1, ly1 = l.x, l.y - h
@@ -145,18 +145,13 @@ def matrix_rain(frame,size=0.5):
     gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
     hands = hand_cascade.detectMultiScale(gray, 1.1, 4)
 
-    print("HANDSSS : ", hands)
-
-
     for l in lettre_list:
 
         if len(hands) > 0:
 
-            print("LENNN : ", len(hands))
-
-            if lettre_main(l, size, hands[0]):
-                l.color = (0,50,255)
-                print("HOORRRRAYYAA")
+            for hand in hands[:2]:
+                if lettre_main(l, size, hand):
+                    l.color = (0,50,255)
 
         l.update()
         coordinate = (l.x, l.y)
