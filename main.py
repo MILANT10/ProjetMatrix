@@ -37,11 +37,36 @@ MENU_ITEMS = [
 neo_sunglass_alpha = cv.imread("./img/neo_sunglasses_fond.jpg").astype(np.float32) / 255.0
 sunglass = cv.imread("./img/neo_sunglasses_only.png").astype(np.float32)
 
+# Image du chapeau (normal et alpha)
+choixpo_alpha = cv.imread("./img/choixpo_fond.jpg").astype(np.float32) / 255.0
+choixpo = cv.imread("./img/choixpo_only.png").astype(np.float32)
+
 def height_bit(frame, pixel_size=10):
     # Passe l'image en effet pixelisé (8-bits).
     h, w = frame.shape[:2]
     temp = cv.resize(frame, (w // pixel_size, h // pixel_size), interpolation=cv.INTER_LINEAR)
     return cv.resize(temp, (w, h), interpolation=cv.INTER_NEAREST)
+
+def display_choixpo(frame):
+    gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
+    faces = face_cascade.detectMultiScale(gray, 1.1, 4)
+
+    for (x, y, w, h) in faces:
+        gw = int(w * 1.2)
+        ratio = choixpo.shape[0] / choixpo.shape[1]
+        gh = int(gw * ratio)
+        gx = x - int((gw - w) / 2)
+        gy = y - int(gh * 0.8) 
+        
+        if gy >= 0 and gx >= 0 and gy + gh <= frame.shape[0] and gx + gw <= frame.shape[1]:
+            choixpo_resized = cv.resize(choixpo, (gw, gh))
+            alpha_resized = cv.resize(choixpo_alpha, (gw, gh))
+            
+            roi_color = frame[gy:gy + gh, gx:gx + gw].astype(np.float32)
+            premier_plan_masque = cv.multiply(alpha_resized, choixpo_resized)
+            fond_masque = cv.multiply(1.0 - alpha_resized, roi_color)
+            
+            frame[gy:gy + gh, gx:gx + gw] = cv.add(premier_plan_masque, fond_masque).astype(np.uint8)
 
 
 class Lettre:
@@ -184,7 +209,7 @@ while cap.isOpened():
 
     # Ajout du chapeau
     if ui_state["hat"]:
-        # TODO :ajouter les lunettes ici
+        display_choixpo(frame)
         pass
 
     # Filtre 8 bits
