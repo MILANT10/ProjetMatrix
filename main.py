@@ -1,11 +1,25 @@
 import numpy as np
 import cv2 as cv
+import mediapipe as mp
+from mediapipe.tasks import python
+from mediapipe.tasks.python import vision
 import string
 import random
 
 # Chargement des classifieurs Haar
 face_cascade = cv.CascadeClassifier('./haarcascade_frontalface_alt.xml')
 eye_cascade = cv.CascadeClassifier("./haarcascade_eye_tree_eyeglasses.xml")
+
+# Initialisation de MediaPipe Hands (nouvelle API Tasks)
+base_options = python.BaseOptions(model_asset_path='hand_landmarker.task')
+options = vision.HandLandmarkerOptions(
+    base_options=base_options,
+    num_hands=2,
+    min_hand_detection_confidence=0.6,
+    min_hand_presence_confidence=0.6,
+    min_tracking_confidence=0.6
+)
+hands_detector = vision.HandLandmarker.create_from_options(options)
 
 # Couleurs (format BGR dans OpenCV)
 WHITE = (255, 255, 255)
@@ -22,7 +36,8 @@ ui_state = {
     "hat": False,
     "matrix": False,
     "bits": False,
-    "buttons": {}  # SCoordoonées de chaque bouton
+    "pills": False,
+    "buttons": {}  # Coordonnées de chaque bouton
 }
 
 # Liste des boutons
@@ -30,7 +45,8 @@ MENU_ITEMS = [
     ("sunglass", "Lunette"),
     ("hat", "Chapeau"),
     ("matrix", "Matrix"),
-    ("bits", "8-Bits")
+    ("bits", "8-Bits"),
+    ("pills", "Pilules")
 ]
 
 # Image des lunettes (normal et alpha)
@@ -41,12 +57,19 @@ sunglass = cv.imread("./img/neo_sunglasses_only.png").astype(np.float32)
 choixpo_alpha = cv.imread("./img/choixpo_fond.jpg").astype(np.float32) / 255.0
 choixpo = cv.imread("./img/choixpo_only.png").astype(np.float32)
 
+# Image des pilules bleu et rouge + masque
+pilule_bleu = cv.imread("./img/pilule_bleu.png").astype(np.float32)
+pilule_rouge = cv.imread("./img/pilule_rouge.png").astype(np.float32)
+pilule_masque = cv.imread("./img/pilule_masque.jpeg").astype(np.float32) / 255.0
+
+
 # Permet de créer l'image en 8 bits
 def height_bit(frame, pixel_size=8):
     # Passe l'image en effet pixelisé (8-bits).
     h, w = frame.shape[:2]
     temp = cv.resize(frame, (w // pixel_size, h // pixel_size), interpolation=cv.INTER_LINEAR)
-    return cv.resize(temp, (w, h), interpolation=cv.INTER_NEAREST)  
+    return cv.resize(temp, (w, h), interpolation=cv.INTER_NEAREST)
+
 
 # Permet d'afficher le chapeau
 def display_chapeau(faces):
@@ -55,21 +78,21 @@ def display_chapeau(faces):
         ratio = choixpo.shape[0] / choixpo.shape[1]
         gh = int(gw * ratio)
         gx = x - int((gw - w) / 2)
-        gy = y - int(gh * 0.8) 
-        
+        gy = y - int(gh * 0.8)
+
         if gy >= 0 and gx >= 0 and gy + gh <= frame.shape[0] and gx + gw <= frame.shape[1]:
             choixpo_resized = cv.resize(choixpo, (gw, gh))
             alpha_resized = cv.resize(choixpo_alpha, (gw, gh))
-            
+
             roi_color = frame[gy:gy + gh, gx:gx + gw].astype(np.float32)
             premier_plan_masque = cv.multiply(alpha_resized, choixpo_resized)
             fond_masque = cv.multiply(1.0 - alpha_resized, roi_color)
-            
+
             frame[gy:gy + gh, gx:gx + gw] = cv.add(premier_plan_masque, fond_masque).astype(np.uint8)
 
-
+# Class des lettres
 class Lettre:
-    def __init__(self, car, pos, speed, size ,color=(0, 255, 65)):
+    def __init__(self, car, pos, speed, size, color=(0, 255, 65)):
         self.car = car
         self.x = pos[0]
         self.y = pos[1]
@@ -79,24 +102,32 @@ class Lettre:
 
     def update(self):
         self.y += self.speed
-        if self.y >= WINDOW_HEIGHT: 
+        if self.y >= WINDOW_HEIGHT:
             self.y = 0
 
-lettre_list = []
-# lettre_list.append(Lettre("l", (30,30), 5))
 
+lettre_list = []
 nb_lettre = 200
 for i in range(nb_lettre):
-    lettre_list.append(Lettre(random.choice(string.ascii_letters), (random.randint(0, WINDOW_WIDTH), random.randint(0, WINDOW_HEIGHT)), 6, random.uniform(0.2, 1.2))) # https://stackoverflow.com/questions/2823316/generate-a-random-letter-in-python
+    lettre_list.append(
+        Lettre(
+            random.choice(string.ascii_letters),
+            (random.randint(0, WINDOW_WIDTH), random.randint(0, WINDOW_HEIGHT)),
+            6,
+            random.uniform(0.2, 1.2)
+        )
+    )
 
-def matrix_rain(frame,size=0.5):
 
+# Fonction permettant de simuler l'effet Matrix des lettres qui tombent
+def matrix_rain(frame, size=0.5):
     for l in lettre_list:
         l.update()
         coordinate = (l.x, l.y)
         frame = cv.putText(frame, l.car, coordinate, cv.FONT_HERSHEY_SIMPLEX, size, l.color, 2)
 
     return frame
+
 
 # Permet d'afficher les lunettes
 def display_sunglass(faces, gray):
@@ -122,16 +153,69 @@ def display_sunglass(faces, gray):
 
                 frame[gy:gy + gh, gx:gx + gw] = cv.add(premier_plan_masque, fond_masque).astype(np.uint8)
 
+# Fonction permettant d'appeler les incrustations d'images. 
 def display_images(frame):
     gray = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
     faces = face_cascade.detectMultiScale(gray, 1.1, 4)
 
     if ui_state["hat"]:
         display_chapeau(faces)
-    
+
     if ui_state["sunglass"]:
         display_sunglass(faces, gray)
 
+
+# Incruste une pilule centrée sur une position donnée
+def overlay_pill(frame, pill_img, mask_img, center_x, center_y, size):
+    gw = size
+    ratio = pill_img.shape[0] / pill_img.shape[1]
+    gh = int(gw * ratio)
+
+    gx = center_x - gw // 2
+    gy = center_y - gh // 2
+
+    # Sécurité pour ne pas sortir de l'image
+    if gy >= 0 and gx >= 0 and gy + gh <= frame.shape[0] and gx + gw <= frame.shape[1]:
+        pill_resized = cv.resize(pill_img, (gw, gh))
+        alpha_resized = cv.resize(mask_img, (gw, gh))
+
+        roi_color = frame[gy:gy + gh, gx:gx + gw].astype(np.float32)
+        fg = cv.multiply(alpha_resized, pill_resized)
+        bg = cv.multiply(1.0 - alpha_resized, roi_color)
+
+        frame[gy:gy + gh, gx:gx + gw] = cv.add(fg, bg).astype(np.uint8)
+
+
+# Détecte les mains et affiche la pilule rouge (gauche) / bleue (droite)
+def display_pills(frame):
+    h, w = frame.shape[:2]
+    rgb = cv.cvtColor(frame, cv.COLOR_BGR2RGB)
+    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+
+    # Détection des mains
+    results = hands_detector.detect(mp_image)
+
+    # Itérations sur les mains trouvées
+    if results.hand_landmarks and results.handedness:
+        for hand_landmarks, handedness in zip(results.hand_landmarks, results.handedness):
+            label = handedness[0].category_name  # "Left" ou "Right"
+
+            # Centre approximatif de la paume (landmark 9 = base du majeur)
+            palm = hand_landmarks[9]
+            cx, cy = int(palm.x * w), int(palm.y * h)
+
+            # Taille proportionnelle à la main (distance poignet -> base du majeur)
+            wrist = hand_landmarks[0]
+            hand_size = int(np.hypot((palm.x - wrist.x) * w, (palm.y - wrist.y) * h) * 1.1)
+            hand_size = max(hand_size, 40)
+
+            # Appel au fonction permettant d'ajouter les pilules dans les mains
+            if label == "Right":
+                overlay_pill(frame, pilule_rouge, pilule_masque, cx, cy, hand_size)
+            elif label == "Left":
+                overlay_pill(frame, pilule_bleu, pilule_masque, cx, cy, hand_size)
+
+# Fonction permettant d'afficher l'interface
 def draw_ui(frame):
     # Paramètre global de l'interface
     texte_menu = "Menu : "
@@ -181,7 +265,7 @@ def draw_ui(frame):
         # Décalage de X pour le bouton suivant
         current_x = btn_x2 + margin_between_btns
 
-
+# Fonction callback permettant d'écouter sur les évènements de la souris
 def mouse_click(event, x, y, flags, param):
     # Gère les clics gauche sur les boutons enregistrés dans ui_state.
     if event == cv.EVENT_LBUTTONDOWN:
@@ -190,7 +274,7 @@ def mouse_click(event, x, y, flags, param):
                 param[key] = not param[key]
 
 
-# Initialisation de la fenêtre et liaison de la souris 
+# Initialisation de la fenêtre et liaison de la souris
 cv.namedWindow("Matrix", cv.WINDOW_NORMAL)
 cv.resizeWindow("Matrix", WINDOW_WIDTH, WINDOW_HEIGHT)
 cv.setMouseCallback("Matrix", mouse_click, ui_state)
@@ -208,6 +292,10 @@ while cap.isOpened():
         print("Error: Could not capture a frame.")
         break
 
+    # Incrustation des pilules dans les mains
+    if ui_state["pills"]:
+        display_pills(frame)
+
     # Incrustation des lunettes ou du chapeau
     if ui_state["hat"] or ui_state["sunglass"]:
         display_images(frame)
@@ -216,7 +304,7 @@ while cap.isOpened():
     # Filtre matrix
     if ui_state["matrix"]:
         frame = matrix_rain(frame)
-    
+
     # Filtre 8 bits
     if ui_state["bits"]:
         frame = height_bit(frame, pixel_size=12)
@@ -233,5 +321,6 @@ while cap.isOpened():
         break
 
 # Nettoyage
+hands_detector.close()
 cap.release()
 cv.destroyAllWindows()
